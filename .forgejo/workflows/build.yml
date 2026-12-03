@@ -8,13 +8,9 @@ on:
 
 jobs:
   lint:
-    runs-on: ubuntu-latest
+    runs-on: arduino-esp
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install arduino-lint
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-lint/main/etc/install.sh | BINDIR=/usr/local/bin sh
 
       - name: Arduino Lint
         run: >-
@@ -22,11 +18,6 @@ jobs:
           --compliance specification
           --project-type sketch
           --recursive
-
-      - name: Install cppcheck
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y cppcheck
 
       - name: Static analysis (cppcheck)
         run: >-
@@ -41,7 +32,7 @@ jobs:
           kfs_esp_dht22/*.ino
 
   build:
-    runs-on: ubuntu-latest
+    runs-on: arduino-esp
     needs: lint
     strategy:
       matrix:
@@ -50,29 +41,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install arduino-cli
-        run: |
-          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
-
-      - name: Configure board manager URLs
-        run: |
-          arduino-cli config init
-          arduino-cli config add board_manager.additional_urls \
-            "https://arduino.esp8266.com/stable/package_esp8266com_index.json" \
-            "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
-
-      - name: Install board cores
-        run: |
-          arduino-cli core update-index
-          arduino-cli core install esp8266:esp8266
-          arduino-cli core install esp32:esp32
-
-      - name: Install libraries
-        run: |
-          arduino-cli lib install "WiFiManager"
-          arduino-cli lib install "DHT sensor library"
-          arduino-cli lib install "Adafruit Unified Sensor"
 
       - name: Build for ESP8266 (D1 Mini)
         run: >-
