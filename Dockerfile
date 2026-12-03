@@ -15,12 +15,17 @@ RUN arduino-cli config init && \
       "https://arduino.esp8266.com/stable/package_esp8266com_index.json" \
       "https://espressif.github.io/arduino-esp32/package_esp32_index.json" && \
     arduino-cli core update-index && \
+    arduino-cli core install arduino:avr && \
     arduino-cli core install esp8266:esp8266 && \
     arduino-cli core install esp32:esp32
 
-# Common libraries
+# Libraries — ESP
 RUN arduino-cli lib install "WiFiManager" && \
     arduino-cli lib install "DHT sensor library" && \
     arduino-cli lib install "Adafruit Unified Sensor" && \
     arduino-cli lib install "Sensirion I2C SCD4x" && \
     arduino-cli lib install "Sensirion Core"
+
+# Libraries — Fan Control (Arduino AVR)
+RUN arduino-cli lib install "OneWire" && \
+    arduino-cli lib install "DallasTemperature"
