@@ -24,7 +24,9 @@ jobs:
           --recursive
 
       - name: Install cppcheck
-        run: sudo apt-get install -y cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cppcheck
 
       - name: Static analysis (cppcheck)
         run: >-

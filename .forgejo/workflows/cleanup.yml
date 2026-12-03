@@ -1,0 +1,62 @@
+name: Cleanup
+
+on:
+  schedule:
+    - cron: '17 3 * * 0'  # weekly, Sunday 3:17
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+    steps:
+      - name: Delete old action runs (keep last 10)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          API="${SERVER}/api/v1"
+          KEEP=10
+
+          echo "=== Cleaning action runs for ${REPO} ==="
+          # List all runs, skip the newest $KEEP
+          RUNS=$(curl -sf "${API}/repos/${REPO}/actions/runs?limit=50" \
+            -H "Authorization: token ${TOKEN}" \
+            | jq -r ".workflow_runs[${KEEP}:][].id // empty" 2>/dev/null || true)
+
+          if [ -z "$RUNS" ]; then
+            echo "Nothing to clean (<=10 runs)"
+          else
+            for RUN_ID in $RUNS; do
+              echo "Deleting run #${RUN_ID}"
+              curl -sf -X DELETE "${API}/repos/${REPO}/actions/runs/${RUN_ID}" \
+                -H "Authorization: token ${TOKEN}" || true
+            done
+          fi
+
+      - name: Delete old releases (keep last 5)
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+        run: |
+          API="${SERVER}/api/v1"
+          KEEP=5
+
+          echo "=== Cleaning old releases for ${REPO} ==="
+          RELEASES=$(curl -sf "${API}/repos/${REPO}/releases?limit=50" \
+            -H "Authorization: token ${TOKEN}" \
+            | jq -r ".[${KEEP}:][].id // empty" 2>/dev/null || true)
+
+          if [ -z "$RELEASES" ]; then
+            echo "Nothing to clean (<=5 releases)"
+          else
+            for REL_ID in $RELEASES; do
+              echo "Deleting release #${REL_ID}"
+              curl -sf -X DELETE "${API}/repos/${REPO}/releases/${REL_ID}" \
+                -H "Authorization: token ${TOKEN}" || true
+            done
+          fi
