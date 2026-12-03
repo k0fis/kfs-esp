@@ -1,0 +1,89 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arduino-lint
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-lint/main/etc/install.sh | BINDIR=/usr/local/bin sh
+
+      - name: Arduino Lint
+        run: >-
+          arduino-lint
+          --compliance specification
+          --project-type sketch
+          --recursive
+
+      - name: Install cppcheck
+        run: sudo apt-get install -y cppcheck
+
+      - name: Static analysis (cppcheck)
+        run: >-
+          cppcheck
+          --language=c++
+          --enable=warning,performance,portability
+          --error-exitcode=1
+          --suppress=missingIncludeSystem
+          --suppress=unknownMacro
+          --inline-suppr
+          -I shared/
+          kfs_esp_dht22/*.ino
+
+  build:
+    runs-on: ubuntu-latest
+    needs: lint
+    strategy:
+      matrix:
+        sketch:
+          - kfs_esp_dht22
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/arduino/arduino-cli/master/install.sh | BINDIR=/usr/local/bin sh
+
+      - name: Configure board manager URLs
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls \
+            "https://arduino.esp8266.com/stable/package_esp8266com_index.json" \
+            "https://espressif.github.io/arduino-esp32/package_esp32_index.json"
+
+      - name: Install board cores
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp8266:esp8266
+          arduino-cli core install esp32:esp32
+
+      - name: Install libraries
+        run: |
+          arduino-cli lib install "WiFiManager"
+          arduino-cli lib install "DHT sensor library"
+          arduino-cli lib install "Adafruit Unified Sensor"
+
+      - name: Build for ESP8266 (D1 Mini)
+        run: >-
+          arduino-cli compile
+          --fqbn "esp8266:esp8266:d1_mini:eesz=4M2M"
+          --library shared
+          --output-dir "build/esp8266"
+          "${{ matrix.sketch }}/"
+
+      - name: Build for ESP32
+        run: >-
+          arduino-cli compile
+          --fqbn "esp32:esp32:esp32"
+          --library shared
+          --output-dir "build/esp32"
+          "${{ matrix.sketch }}/"
