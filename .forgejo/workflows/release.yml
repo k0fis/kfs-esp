@@ -1,0 +1,77 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-release:
+    runs-on: arduino-esp
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        sketch:
+          - kfs_esp_dht22
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build for ESP8266 (D1 Mini)
+        run: >-
+          arduino-cli compile
+          --fqbn "esp8266:esp8266:d1_mini:eesz=4M2M"
+          --library shared
+          --output-dir "build/esp8266"
+          "${{ matrix.sketch }}/"
+
+      - name: Build for ESP32
+        run: >-
+          arduino-cli compile
+          --fqbn "esp32:esp32:esp32"
+          --library shared
+          --output-dir "build/esp32"
+          "${{ matrix.sketch }}/"
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release
+          for f in build/esp8266/*.bin build/esp32/*.bin; do
+            [ -f "$f" ] || continue
+            dir=$(basename "$(dirname "$f")")
+            name=$(basename "$f")
+            cp "$f" "release/${{ matrix.sketch }}-${dir}-${name}"
+          done
+          ls -la release/
+
+      - name: Create release
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SERVER: ${{ github.server_url }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          API="${SERVER}/api/v1"
+
+          # Create release
+          RELEASE=$(curl -sf -X POST "${API}/repos/${REPO}/releases" \
+            -H "Authorization: token ${TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"tag_name\": \"${TAG}\", \"name\": \"${TAG}\", \"body\": \"Firmware release ${TAG}\"}")
+
+          RELEASE_ID=$(echo "$RELEASE" | jq -r '.id')
+          echo "Created release #${RELEASE_ID} for ${TAG}"
+
+          # Upload assets
+          for f in release/*; do
+            [ -f "$f" ] || continue
+            NAME=$(basename "$f")
+            echo "Uploading ${NAME}..."
+            curl -sf -X POST \
+              "${API}/repos/${REPO}/releases/${RELEASE_ID}/assets?name=${NAME}" \
+              -H "Authorization: token ${TOKEN}" \
+              -H "Content-Type: application/octet-stream" \
+              --data-binary "@${f}"
+            echo " done"
+          done
